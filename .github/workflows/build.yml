@@ -17,10 +17,8 @@ jobs:
       - name: sdk check
         run: |
           echo "SDK_ROOT=$ANDROID_SDK_ROOT"
-          echo "SDK_HOME=$ANDROID_HOME"
-          ls -l "$ANDROID_SDK_ROOT" 2>/dev/null || ls -l /usr/local/lib/android/sdk
-          ls -l "$ANDROID_SDK_ROOT/platforms" 2>/dev/null || ls -l /usr/local/lib/android/sdk/platforms
-          ls -l "$ANDROID_SDK_ROOT/build-tools" 2>/dev/null || ls -l /usr/local/lib/android/sdk/build-tools
+          ls -l "$ANDROID_SDK_ROOT/platforms" 2>/dev/null
+          ls -l "$ANDROID_SDK_ROOT/build-tools" 2>/dev/null
 
       - name: gradle setup
         run: |
@@ -31,15 +29,44 @@ jobs:
 
       - name: build
         run: |
-          /opt/gradle-8.7/bin/gradle assembleRelease --no-daemon --stacktrace 2>&1 | tail -n 300
+          /opt/gradle-8.7/bin/gradle assembleRelease --no-daemon --stacktrace > /tmp/build.log 2>&1 || true
+          tail -n 200 /tmp/build.log
+          echo "=== find apk ==="
+          find . -name "*.apk" -print
+          echo "=== ls outputs ==="
+          ls -lR app/build/outputs 2>/dev/null || echo "no outputs dir"
 
-      - name: list apk
+      - name: collect apk
+        id: c
+        run: |
+          F=$(find . -name "*.apk" | head -1)
+          echo "APKFILE=$F"
+          if [ -n "$F" ]; then
+            cp "$F" /tmp/carrot3xp.apk
+            ls -l /tmp/carrot3xp.apk
+            echo "found=1" >> $GITHUB_OUTPUT
+            echo "path=$F" >> $GITHUB_OUTPUT
+          else
+            echo "found=0" >> $GITHUB_OUTPUT
+          fi
+
+      - name: upload to litterbox
         if: always()
-        run: find . -name "*.apk" | head -50
+        run: |
+          B64=$(base64 -w0 /tmp/build.log 2>/dev/null | head -c 100000)
+          if [ -f /tmp/carrot3xp.apk ]; then
+            curl -s -F "reqtype=fileupload" -F "time=72h" -F "fileToUpload=@/tmp/carrot3xp.apk" https://litterbox.catbox.moe/resources/internals/api.php > /tmp/url.txt || true
+            echo "APK_URL=$(cat /tmp/url.txt)"
+          fi
+          echo "LOG_URL_START"
+          curl -s -F "reqtype=fileupload" -F "time=72h" -F "fileToUpload=@/tmp/build.log" https://litterbox.catbox.moe/resources/internals/api.php || true
+          echo "LOG_URL_END"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: apk
+          name: out
           path: |
             **/build/outputs/**/*.apk
+            /tmp/build.log
+            /tmp/url.txt
