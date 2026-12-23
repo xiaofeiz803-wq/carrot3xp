@@ -14,21 +14,24 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - name: sdk check
+        run: |
+          echo "SDK_ROOT=$ANDROID_SDK_ROOT"
+          echo "SDK_HOME=$ANDROID_HOME"
+          ls -l "$ANDROID_SDK_ROOT" 2>/dev/null || ls -l /usr/local/lib/android/sdk
+          ls -l "$ANDROID_SDK_ROOT/platforms" 2>/dev/null || ls -l /usr/local/lib/android/sdk/platforms
+          ls -l "$ANDROID_SDK_ROOT/build-tools" 2>/dev/null || ls -l /usr/local/lib/android/sdk/build-tools
 
       - name: gradle setup
         run: |
-          set -x
+          set -e
           curl -sSL -o /tmp/g.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
           unzip -q /tmp/g.zip -d /opt
-          export PATH=/opt/gradle-8.7/bin:$PATH
-          gradle --version
-          ls -l
+          /opt/gradle-8.7/bin/gradle --version
 
       - name: build
         run: |
-          export PATH=/opt/gradle-8.7/bin:$PATH
-          gradle assembleRelease --no-daemon --stacktrace 2>&1 | tail -n 200
+          /opt/gradle-8.7/bin/gradle assembleRelease --no-daemon --stacktrace 2>&1 | tail -n 300
 
       - name: list apk
         if: always()
